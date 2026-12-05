@@ -1,5 +1,7 @@
 // Client-only auth: there is no backend, so accounts and the JWT signing key live in the browser.
 // Replace the "server" functions (registerUser/loginUser) with API calls when a backend exists.
+import { sanitizeText } from './security.js'
+
 export const USERS_KEY = 'interactive-calendar:users'
 export const SECRET_KEY = 'interactive-calendar:jwt-secret'
 export const TOKEN_KEY = 'interactive-calendar:auth-token'
@@ -109,7 +111,7 @@ export async function registerUser({ name, email, password }) {
   if (users.some((user) => user.email === normalized)) throw new Error('An account with this email already exists.')
   const salt = crypto.getRandomValues(new Uint8Array(16))
   const user = {
-    id: crypto.randomUUID(), name: name.trim(), email: normalized,
+    id: crypto.randomUUID(), name: sanitizeText(name, 100), email: normalized,
     salt: toBase64Url(salt), passwordHash: await hashPassword(password, salt),
   }
   localStorage.setItem(USERS_KEY, JSON.stringify([...users, user]))

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext.js'
+import CsrfField from './CsrfField.jsx'
+import { csrfFromForm, isValidCsrfToken, sanitizeText } from '../utils/security.js'
 import { validateEmail, validatePassword } from '../utils/auth.js'
 
 function AuthForm({ mode }) {
@@ -20,7 +22,7 @@ function AuthForm({ mode }) {
 
   function validate() {
     const next = {}
-    if (isRegister && !values.name.trim()) next.name = 'Name is required.'
+    if (isRegister && !sanitizeText(values.name)) next.name = 'Name is required.'
     const emailError = validateEmail(values.email)
     if (emailError) next.email = emailError
     // Login only needs a non-empty password; strength rules apply at registration.
@@ -34,12 +36,16 @@ function AuthForm({ mode }) {
     event.preventDefault()
     clearNotice()
     setFormError('')
+    if (!isValidCsrfToken(csrfFromForm(event.currentTarget))) {
+      setFormError('Security check failed. Please reload the page and try again.')
+      return
+    }
     const next = validate()
     setErrors(next)
     if (Object.keys(next).length > 0) return
     setSubmitting(true)
     try {
-      await (isRegister ? register(values) : login(values))
+      await (isRegister ? register({ ...values, name: sanitizeText(values.name, 100) }) : login(values))
       navigate(destination, { replace: true })
     } catch (error) {
       setFormError(error.message)
@@ -70,6 +76,7 @@ function AuthForm({ mode }) {
         </p>
       )}
       <form className="task-form" onSubmit={handleSubmit} noValidate>
+        <CsrfField />
         {isRegister && field('name', 'Name', 'text', 'name')}
         {field('email', 'Email', 'email', 'email')}
         {field('password', 'Password', 'password', isRegister ? 'new-password' : 'current-password')}

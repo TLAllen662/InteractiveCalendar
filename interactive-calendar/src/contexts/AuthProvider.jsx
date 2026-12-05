@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AuthContext } from './AuthContext.js'
+import { rotateCsrfToken } from '../utils/security.js'
 import {
   clearToken, createToken, decodeToken, getStoredToken, loginUser, registerUser, storeToken, verifyToken,
 } from '../utils/auth.js'
@@ -20,6 +21,7 @@ function AuthProvider({ children }) {
 
   const endSession = useCallback((message) => {
     clearToken()
+    rotateCsrfToken()
     setSession(null)
     if (message) setNotice({ type: 'error', message })
   }, [])
@@ -27,6 +29,7 @@ function AuthProvider({ children }) {
   const startSession = useCallback(async (user) => {
     const token = await createToken(user)
     storeToken(token)
+    rotateCsrfToken()
     setSession({ token, claims: decodeToken(token) })
   }, [])
 

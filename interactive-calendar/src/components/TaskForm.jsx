@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { parseDate } from '../utils/dates.js'
+import { csrfFromForm, isValidCsrfToken, sanitizeText } from '../utils/security.js'
+import CsrfField from './CsrfField.jsx'
 
 function TaskForm({ selectedDate, task, onSave, onCancel }) {
   const [title, setTitle] = useState(task?.title ?? '')
@@ -8,17 +10,23 @@ function TaskForm({ selectedDate, task, onSave, onCancel }) {
 
   function handleSubmit(event) {
     event.preventDefault()
-    if (!title.trim() || !parseDate(date)) {
+    if (!isValidCsrfToken(csrfFromForm(event.currentTarget))) {
+      setError('Security check failed. Please reload the page and try again.')
+      return
+    }
+    const cleanTitle = sanitizeText(title)
+    if (!cleanTitle || !parseDate(date)) {
       setError('Enter a task and a valid date.')
       return
     }
-    if (!onSave({ title: title.trim(), date })) return
+    if (!onSave({ title: cleanTitle, date })) return
     setTitle('')
     setError('')
   }
 
   return (
     <form className="task-form" onSubmit={handleSubmit}>
+      <CsrfField />
       <h3>{task ? 'Edit task' : 'Add a task'}</h3>
       <label htmlFor="task-title">Task</label>
       <input id="task-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required placeholder="e.g. Finish biology reading" />

@@ -74,3 +74,22 @@ describe('authentication', () => {
     expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull()
   })
 })
+
+describe('security', () => {
+  it('sanitizes input and rejects forms with a bad CSRF token', async () => {
+    const { sanitizeText, isValidCsrfToken, getCsrfToken } = await import('./utils/security.js')
+    expect(sanitizeText('  a\u0000b\u202e  <i>c</i>\n d ')).toBe('a b <i>c</i> d')
+    expect(isValidCsrfToken(getCsrfToken())).toBe(true)
+    expect(isValidCsrfToken('forged')).toBe(false)
+
+    const user = userEvent.setup()
+    renderApp('/login')
+    const hidden = document.querySelector('input[name="csrfToken"]')
+    expect(hidden.value).toBe(getCsrfToken())
+    await user.type(screen.getByLabelText('Email'), 'a@b.co')
+    await user.type(screen.getByLabelText('Password'), 'password1')
+    hidden.value = 'forged'
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(screen.getByText(/Security check failed/)).toBeTruthy()
+  })
+})
