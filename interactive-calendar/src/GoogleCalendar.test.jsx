@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import GoogleCalendarEvents from './components/GoogleCalendarEvents.jsx'
-import { CALENDAR_SCOPE, listCalendarEvents } from './services/googleCalendar.js'
+import { CALENDAR_SCOPE, listCalendarEvents, loadGoogleIdentity } from './services/googleCalendar.js'
 
 const event = {
   id: 'event-1',
@@ -146,5 +146,78 @@ describe('Google Calendar events', () => {
     render(<GoogleCalendarEvents selectedDate="2024-02-29" />)
     expect(screen.getByText(/not configured/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Connect Google Calendar' })).toBeNull()
+  })
+})
+
+describe('Google Calendar API response scenarios', () => {
+  const stub = (...responses) => {
+    const fetchMock = vi.fn()
+    responses.forEach((r) => fetchMock.mockResolvedValueOnce(r))
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('returns an empty list when there are no items', async () => {
+    stub(response({}), response({ items: [] }))
+    expect(await listCalendarEvents('token', '2024-02-29')).toEqual([])
+    expect(await listCalendarEvents('token', '2024-02-29')).toEqual([])
+  })
+
+  it.each([403, 404, 429, 500, 503])('reports HTTP %i failures', async (status) => {
+    stub(response({}, status))
+    await expect(listCalendarEvents('token', '2024-02-29')).rejects.toThrow(`HTTP ${status}`)
+  })
+
+  it('propagates network failures and aborts', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await expect(listCalendarEvents('token', '2024-02-29')).rejects.toThrow('Failed to fetch')
+  })
+
+  it.each([
+    ['null body', null, 'invalid response'],
+    ['bad page token', { items: [], nextPageToken: 5 }, 'invalid response'],
+    ['event without id', { items: [{ start: { date: '2024-02-29' }, end: { date: '2024-03-01' } }] }, 'invalid event'],
+    ['non-string summary', { items: [{ id: 'a', summary: 4, start: { date: '2024-02-29' }, end: { date: '2024-03-01' } }] }, 'invalid event'],
+    ['bad times', { items: [{ id: 'a', start: { dateTime: 'nope' }, end: { dateTime: 'nope' } }] }, 'invalid event time'],
+    ['reversed all-day range', { items: [{ id: 'a', start: { date: '2024-03-01' }, end: { date: '2024-02-29' } }] }, 'invalid event time'],
+  ])('rejects %s', async (_name, body, message) => {
+    stub(response(body))
+    await expect(listCalendarEvents('token', '2024-02-29')).rejects.toThrow(message)
+  })
+
+  it('rejects repeated page tokens and invalid dates', async () => {
+    stub(response({ items: [], nextPageToken: 'same' }), response({ items: [], nextPageToken: 'same' }))
+    await expect(listCalendarEvents('token', '2024-02-29')).rejects.toThrow('repeated page token')
+    await expect(listCalendarEvents('token', 'not-a-date')).rejects.toThrow('selected date is invalid')
+  })
+})
+
+describe('loadGoogleIdentity', () => {
+  afterEach(() => {
+    delete window.google
+    document.head.querySelectorAll('script').forEach((script) => script.remove())
+  })
+
+  it('resolves immediately when the library is present', async () => {
+    window.google = { accounts: { oauth2: { marker: true } } }
+    await expect(loadGoogleIdentity()).resolves.toEqual({ marker: true })
+  })
+
+  it('rejects and allows retry when the script fails to load', async () => {
+    const promise = loadGoogleIdentity()
+    document.head.querySelector('script').onerror()
+    await expect(promise).rejects.toThrow('could not be loaded')
+    expect(document.head.querySelector('script')).toBeNull()
+  })
+
+  it('rejects when the script loads without initializing, then succeeds on retry', async () => {
+    const first = loadGoogleIdentity()
+    document.head.querySelector('script').onload()
+    await expect(first).rejects.toThrow('did not initialize')
+
+    const second = loadGoogleIdentity()
+    window.google = { accounts: { oauth2: { ready: true } } }
+    document.head.querySelector('script').onload()
+    await expect(second).resolves.toEqual({ ready: true })
   })
 })
