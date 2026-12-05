@@ -136,6 +136,7 @@ describe('calendar tasks', () => {
     view.unmount()
 
     localStorage.clear()
+    storeToken(await createToken({ id: 'u1', email: 'a@b.co', name: 'Test User' }))
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage full') })
     const user = userEvent.setup()
     renderApp()
