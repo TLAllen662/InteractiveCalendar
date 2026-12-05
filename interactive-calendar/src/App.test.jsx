@@ -7,14 +7,17 @@ import TaskProvider from './contexts/TaskProvider.jsx'
 import { useTaskContext } from './contexts/TaskContext.js'
 import CalendarPage from './pages/CalendarPage.jsx'
 import { formatDate } from './utils/dates.js'
+import { createToken, storeToken } from './utils/auth.js'
 import { TASKS_KEY } from './utils/taskStorage.js'
 
 function renderApp(path = '/') {
   return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear()
+  sessionStorage.clear()
+  storeToken(await createToken({ id: 'u1', email: 'a@b.co', name: 'Test User' }))
 })
 
 describe('shared task context', () => {

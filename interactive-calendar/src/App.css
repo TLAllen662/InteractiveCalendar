@@ -353,3 +353,9 @@ button:disabled {
     grid-template-columns: minmax(0, 1.5fr) minmax(17rem, 1fr);
   }
 }
+
+.auth-card { max-width: 28rem; margin: 2rem auto; }
+.auth-field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
+.field-error { color: #b42318; margin: 0; font-size: 0.875rem; }
+.auth-success { color: #067647; background: #ecfdf3; padding: 0.5rem 0.75rem; border-radius: 6px; }
+.user-menu { display: flex; align-items: center; gap: 0.75rem; }
